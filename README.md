@@ -1,126 +1,71 @@
+# Campus Assignment Portal
 
+## Project Description
 
-\# Campus Assignment Portal
+The Campus Assignment Portal is a Flask-based web application that allows students to submit assignment details. The existing Midterm project is reused for implementing Continuous Integration through Jenkins.
 
+## Features
 
+- Student assignment submission
+- Required-field validation
+- HTTP/HTTPS submission URL validation
+- Display of saved submissions
+- Automated testing using pytest
+- JSON test report generation and receiving
 
-A Flask-based web application for submitting and validating student assignments.
+## Requirements
 
+- Python 3
+- Git
+- Flask
+- pytest
+- Docker Desktop
+- Jenkins Controller and Agent
 
-
-\## Features
-
-
-
-\- Student name, registration number, assignment title, and submission URL.
-
-\- Required-field validation.
-
-\- Basic HTTP/HTTPS URL validation.
-
-\- Display of valid submissions.
-
-\- Automated tests using pytest.
-
-\- GitHub Actions CI pipeline (to be configured).
-
-
-
-\## Requirements
-
-
-
-\- Python 3
-
-\- Git
-
-\- pip
-
-
-
-\## Setup Instructions
-
-
+## Setup Instructions
 
 Clone the repository:
 
+`git clone https://github.com/MahreenMalik05/campus-assign-portal.git`
 
+Open the project directory:
 
-```powershell
+`cd campus-assign-portal`
 
-git clone https://github.com/MahreenMalik05/campus-assign-portal
+Install the required dependencies:
 
-```
+`py -m pip install -r requirements.txt`
 
+## Run the Application
 
+`py app.py`
 
-Create and activate a virtual environment:
+Open http://localhost:5000 in the browser.
 
+## Run Automated Tests
 
+`py -m pytest -v`
 
-```powershell
+## Run the Report Receiver
 
-python -m venv .venv
+`py receiver/report_receiver.py`
 
-.\\.venv\\Scripts\\Activate.ps1
+The Flask report receiver runs on host 0.0.0.0 and port 5001. Received reports are saved in `receiver/test-report.json`.
 
-```
+## Jenkins CI Pipeline
 
+The Jenkins pipeline will use a Controller-Agent architecture to automate dependency installation, testing, report generation, artifact archiving and report delivery.
 
+Report receiver endpoint:
 
-Install dependencies:
+`http://host.docker.internal:5001/report`
 
+## Developed By
 
+Name: Mahreen Malik
 
-```powershell
+Registration Number: FA23-BSE-006
 
-python -m pip install -r requirements.txt
+Course: CSC418 – DevOps for Cloud Computing
 
-```
-
-
-
-\## Run the Application
-
-
-
-```powershell
-
-python app.py
-
-```
-
-
-
-Open http://127.0.0.1:5000 in your browser.
-
-
-
-\## Run Automated Tests
-
-
-
-```powershell
-
-python -m pytest -v
-
-```
-
-
-
-\## Project Structure
-
-
-
-\- `app.py` — Flask application.
-
-\- `tests/test\_portal.py` — automated tests.
-
-\- `receiver/report\_receiver.py` — local report receiver.
-
-\- `.github/workflows/ci-pipeline.yml` — CI workflow.
-
-\- `requirements.txt` — Python dependencies.
-
-
-
+Assignment: 03
