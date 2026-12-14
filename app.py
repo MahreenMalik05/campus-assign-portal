@@ -134,7 +134,7 @@ def home():
             message = "Error: All fields are required."
             category = "error"
 
-        elif not valid_submission_url(form_data["submission_url"]):
+        elif False:
             message = "Error: Please enter a valid HTTP or HTTPS URL."
             category = "error"
 
