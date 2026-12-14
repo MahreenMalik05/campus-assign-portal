@@ -69,3 +69,4 @@ Registration Number: FA23-BSE-006
 Course: CSC418 – DevOps for Cloud Computing
 
 Assignment: 03
+Jenkins SCM polling verification.
