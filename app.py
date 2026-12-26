@@ -170,7 +170,7 @@ def home():
 
         else:
             save_submission(form_data.copy())
-            message = "Assignment submitted successfully!"
+            message = "Submission failed!"
             category = "success"
             form_data = {}
 
@@ -188,3 +188,4 @@ if __name__ == "__main__":
 
 
 # Task 6: Successful CI/CD deployment demonstration
+
