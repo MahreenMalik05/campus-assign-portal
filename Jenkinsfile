@@ -6,13 +6,21 @@ pipeline {
     options {
         skipDefaultCheckout(true)
         disableConcurrentBuilds()
+        timestamps()
     }
 
     triggers {
-        pollSCM('* * * * *')
+        githubPush()
+    }
+
+    environment {
+        PORTAL_IMAGE = "campus-assign-portal:${BUILD_NUMBER}"
+        DOCKER_TEST = "campus-docker-test-${BUILD_NUMBER}"
+        COMPOSE_TEST = "campus-compose-test-${BUILD_NUMBER}"
     }
 
     stages {
+
         stage('Checkout') {
             steps {
                 checkout scm
@@ -22,113 +30,150 @@ pipeline {
         stage('Environment Check') {
             steps {
                 sh '''
-                    echo "Job Name: $JOB_NAME"
                     echo "Build Number: $BUILD_NUMBER"
-                    echo "Agent Name: $NODE_NAME"
-                    python3 --version
-                    git --version
+                    echo "Agent: $NODE_NAME"
+                    docker version
+                    docker compose version
+                    docker volume inspect campus-portal-data
+                    rm -rf reports
+                    mkdir -p reports
                 '''
             }
         }
 
-        stage('Install Dependencies') {
+        stage('Build') {
             steps {
                 sh '''
-                    python3 -m venv .jenkins-venv
-                    .jenkins-venv/bin/python -m pip install -r requirements.txt
-                    .jenkins-venv/bin/python -m pip install pytest-json-report
+                    docker build -t "$PORTAL_IMAGE" .
+                    docker image inspect "$PORTAL_IMAGE"
                 '''
             }
         }
 
-        stage('Test') {
+        stage('Test with Docker') {
             steps {
                 script {
-                    int testStatus = sh(
+                    int status = sh(
                         script: '''
-                            rm -f test-report.json pytest-report.json
-                            .jenkins-venv/bin/python -m pytest -v \
-                            --json-report \
-                            --json-report-file=pytest-report.json
+                            docker run --name "$DOCKER_TEST" \
+                                -e DATA_DIR=/tmp/test-data \
+                                "$PORTAL_IMAGE" \
+                                python -m pytest -v \
+                                --junitxml=/tmp/docker-results.xml
                         ''',
                         returnStatus: true
                     )
 
-                    env.TEST_EXIT_CODE = testStatus.toString()
+                    sh '''
+                        docker cp "$DOCKER_TEST":/tmp/docker-results.xml \
+                            reports/docker-results.xml
+                    '''
 
-                    if (testStatus != 0) {
-                        currentBuild.result = 'FAILURE'
+                    if (status != 0) {
+                        error('Docker tests failed. Deployment blocked.')
                     }
+                }
+            }
+            post {
+                always {
+                    sh 'docker rm -f "$DOCKER_TEST" || true'
                 }
             }
         }
 
-        stage('Generate Report') {
+        stage('Test with Compose') {
+            steps {
+                script {
+                    int status = sh(
+                        script: '''
+                            docker compose run \
+                                --no-deps \
+                                --name "$COMPOSE_TEST" \
+                                tests python -m pytest -v \
+                                --junitxml=/tmp/compose-results.xml
+                        ''',
+                        returnStatus: true
+                    )
+
+                    sh '''
+                        docker cp "$COMPOSE_TEST":/tmp/compose-results.xml \
+                            reports/compose-results.xml
+                    '''
+
+                    if (status != 0) {
+                        error('Compose tests failed. Deployment blocked.')
+                    }
+                }
+            }
+            post {
+                always {
+                    sh 'docker rm -f "$COMPOSE_TEST" || true'
+                }
+            }
+        }
+
+        stage('Deploy') {
             steps {
                 sh '''
-                    .jenkins-venv/bin/python - <<'PY'
-import json
-import os
-from pathlib import Path
-
-data = json.loads(Path("pytest-report.json").read_text())
-summary = data.get("summary", {})
-
-report = {
-    "student": "Mahreen Malik",
-    "registration_number": "FA23-BSE-006",
-    "job_name": os.environ.get("JOB_NAME"),
-    "build_number": os.environ.get("BUILD_NUMBER"),
-    "agent_name": os.environ.get("NODE_NAME"),
-    "commit": os.environ.get("GIT_COMMIT"),
-    "status": "PASSED" if os.environ.get("TEST_EXIT_CODE") == "0" else "FAILED",
-    "total": summary.get("total", 0),
-    "passed": summary.get("passed", 0),
-    "failed": summary.get("failed", 0),
-    "errors": summary.get("error", 0),
-    "skipped": summary.get("skipped", 0),
-    "tests": data.get("tests", [])
-}
-
-Path("test-report.json").write_text(
-    json.dumps(report, indent=4)
-)
-
-print(json.dumps(report, indent=4))
-PY
+                    echo "Both test stages passed."
+                    docker rm -f campus-portal || true
+                    docker compose up -d --no-build portal
+                    docker compose ps
+                    docker volume inspect campus-portal-data
                 '''
             }
         }
 
-        stage('Archive Artifacts') {
+        stage('Health Check') {
             steps {
-                archiveArtifacts artifacts: 'test-report.json,pytest-report.json',
-                                 fingerprint: true
-            }
-        }
+                timeout(time: 2, unit: 'MINUTES') {
+                    sh '''
+                        for i in $(seq 1 20); do
+                            STATUS=$(docker inspect \
+                                --format="{{.State.Health.Status}}" \
+                                campus-portal)
 
-        stage('Send Report') {
-            steps {
-                sh '''
-                    curl --fail --show-error \
-                    -X POST \
-                    -H "Content-Type: application/json" \
-                    --data-binary @test-report.json \
-                    http://host.docker.internal:5001/report
-                '''
+                            echo "Health status: $STATUS"
+
+                            if [ "$STATUS" = "healthy" ]; then
+                                docker exec campus-portal python -c \
+                                "import urllib.request; r=urllib.request.urlopen('http://localhost:5000/', timeout=5); print('HTTP Status:', r.status); assert r.status == 200"
+                                exit 0
+                            fi
+
+                            sleep 5
+                        done
+
+                        echo "Health check failed."
+                        exit 1
+                    '''
+                }
             }
         }
     }
 
     post {
         always {
+            junit testResults: 'reports/*.xml',
+                  allowEmptyResults: true
+
+            archiveArtifacts artifacts: 'reports/*.xml',
+                             allowEmptyArchive: true
+
+            sh '''
+                docker rm -f "$DOCKER_TEST" || true
+                docker rm -f "$COMPOSE_TEST" || true
+            '''
+
             echo 'Pipeline execution completed.'
         }
+
         success {
-            echo 'All tests passed successfully.'
+            echo 'Build, tests, deployment and health check successful.'
         }
+
         failure {
-            echo 'Pipeline failed. Check test reports and console output.'
+            echo 'Pipeline failed. Check the failed stage and test reports.'
         }
     }
 }

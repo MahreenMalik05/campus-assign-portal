@@ -1,18 +1,19 @@
-
+﻿
 import pytest
 
-from app import app, submissions
+from app import app, load_submissions
 
 
 @pytest.fixture
-def client():
-    app.config["TESTING"] = True
-    submissions.clear()
+def client(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    monkeypatch.setitem(app.config, "TESTING", True)
+
 
     with app.test_client() as test_client:
         yield test_client
 
-    submissions.clear()
+
 
 
 def test_valid_submission_is_saved(client):
@@ -28,8 +29,8 @@ def test_valid_submission_is_saved(client):
 
     assert response.status_code == 200
     assert b"Assignment submitted successfully!" in response.data
-    assert len(submissions) == 1
-    assert submissions[0]["student_name"] == "Ali Ahmed"
+    assert len(load_submissions()) == 1
+    assert load_submissions()[0]["student_name"] == "Ali Ahmed"
 
 
 def test_missing_registration_number_is_rejected(client):
@@ -45,7 +46,7 @@ def test_missing_registration_number_is_rejected(client):
 
     assert response.status_code == 200
     assert b"All fields are required" in response.data
-    assert len(submissions) == 0
+    assert len(load_submissions()) == 0
 
 
 def test_invalid_submission_url_is_rejected(client):
@@ -61,5 +62,6 @@ def test_invalid_submission_url_is_rejected(client):
 
     assert response.status_code == 200
     assert b"valid HTTP or HTTPS URL" in response.data
-    assert len(submissions) == 0
+    assert len(load_submissions()) == 0
+
 

@@ -1,0 +1,14 @@
+.git
+.github
+__pycache__
+**/__pycache__
+.pytest_cache
+*.pyc
+data/
+.venv/
+venv/
+docs/
+receiver/
+reports/
+Dockerfile.agent
+Jenkinsfile

@@ -1,10 +1,40 @@
+﻿import os
+import json
+from pathlib import Path
+from threading import Lock
 
 from flask import Flask, request, render_template_string
 from urllib.parse import urlparse
 
 app = Flask(__name__)
 
-submissions = []
+def data_file():
+    directory = Path(os.environ.get("DATA_DIR", "data"))
+    directory.mkdir(parents=True, exist_ok=True)
+    return directory / "submissions.json"
+
+
+def load_submissions():
+    path = data_file()
+    if not path.exists():
+        return []
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+storage_lock = Lock()
+
+
+def save_submission(item):
+    with storage_lock:
+        path = data_file()
+        records = load_submissions()
+        records.append(item)
+        temporary = path.with_suffix(".tmp")
+        temporary.write_text(
+            json.dumps(records, indent=4),
+            encoding="utf-8"
+        )
+        temporary.replace(path)
 
 HTML_PAGE = """
 <!DOCTYPE html>
@@ -139,14 +169,14 @@ def home():
             category = "error"
 
         else:
-            submissions.append(form_data.copy())
+            save_submission(form_data.copy())
             message = "Assignment submitted successfully!"
             category = "success"
             form_data = {}
 
     return render_template_string(
         HTML_PAGE,
-        submissions=submissions,
+        submissions=load_submissions(),
         message=message,
         category=category,
         form_data=form_data,
@@ -154,4 +184,5 @@ def home():
 
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", "5000")), debug=False)
+
