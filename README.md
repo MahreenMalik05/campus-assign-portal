@@ -1,72 +1,131 @@
-# Campus Assignment Portal
+﻿# Campus Assignment Portal
 
-## Project Description
+## Student Information
 
-The Campus Assignment Portal is a Flask-based web application that allows students to submit assignment details. The existing Midterm project is reused for implementing Continuous Integration through Jenkins.
+- Name: Mahreen Malik
+- Registration Number: FA23-BSE-006
+- Course: CSC418 - DevOps
+- Project: Final Lab
 
-## Features
+## Project Overview
 
-- Student assignment submission
-- Required-field validation
-- HTTP/HTTPS submission URL validation
-- Display of saved submissions
-- Automated testing using pytest
-- JSON test report generation and receiving
+The Campus Assignment Portal is a Flask-based web application that allows students to submit assignments. The project implements an automated CI/CD pipeline using Jenkins, Docker, Docker Compose and GitHub webhooks.
 
-## Requirements
+## Technologies Used
 
-- Python 3
-- Git
-- Flask
-- pytest
-- Docker Desktop
-- Jenkins Controller and Agent
+- Python and Flask
+- Docker
+- Docker Compose
+- Jenkins
+- GitHub
+- ngrok
+- Pytest
+- JUnit
+- Docker Hub
 
-## Setup Instructions
+## Clone the Repository
 
-Clone the repository:
+```bash
+git clone https://github.com/MahreenMalik05/campus-assign-portal.git
+cd campus-assign-portal
+```
 
-`git clone https://github.com/MahreenMalik05/campus-assign-portal.git`
+## Run Using Docker
 
-Open the project directory:
+```bash
+docker build -t campus-assign-portal:v1 .
+docker volume create campus-portal-data
+docker run -d --name campus-portal -p 5000:5000 -v campus-portal-data:/app/data campus-assign-portal:v1
+```
 
-`cd campus-assign-portal`
+Open http://localhost:5000 in your browser.
 
-Install the required dependencies:
+## Run Tests Using Docker
 
-`py -m pip install -r requirements.txt`
+```bash
+docker run --rm campus-assign-portal:v1 python -m pytest -v
+```
 
-## Run the Application
+## Run Using Docker Compose
 
-`py app.py`
+Remove the standalone container first if it exists.
 
-Open http://localhost:5000 in the browser.
+```bash
+docker rm -f campus-portal
+docker volume create campus-portal-data
+docker compose up -d --build
+```
 
-## Run Automated Tests
+## Run Tests Using Docker Compose
 
-`py -m pytest -v`
+```bash
+docker compose run --rm tests
+```
 
-## Run the Report Receiver
+## Stop and Restart the Application
 
-`py receiver/report_receiver.py`
+```bash
+docker compose down
+docker compose up -d
+```
 
-The Flask report receiver runs on host 0.0.0.0 and port 5001. Received reports are saved in `receiver/test-report.json`.
+The application uses an external named volume called
+campus-portal-data to preserve submission records.
 
-## Jenkins CI Pipeline
+The docker compose down -v command removes Compose-managed
+volumes, but it does not remove this external volume.
 
-The Jenkins pipeline will use a Controller-Agent architecture to automate dependency installation, testing, report generation, artifact archiving and report delivery.
+## Jenkins CI/CD Pipeline
 
-Report receiver endpoint:
+The pipeline contains the following stages:
 
-`http://host.docker.internal:5001/report`
+1. Checkout
+2. Environment Check
+3. Build
+4. Test with Docker
+5. Test with Compose
+6. Deploy
+7. Health Check
+8. Publish to Docker Hub
 
-## Developed By
+GitHub webhooks automatically trigger the pipeline after a
+repository push.
 
-Name: Mahreen Malik
+Deployment occurs only when both testing stages pass.
+If a test fails, deployment is skipped and the existing
+application and submission data remain unchanged.
 
-Registration Number: FA23-BSE-006
+JUnit reports are published in Jenkins, and temporary test
+containers are removed after execution.
 
-Course: CSC418 – DevOps for Cloud Computing
+## Persistent Data Verification
 
-Assignment: 03
-Jenkins SCM polling verification.
+```bash
+docker volume ls
+docker volume inspect campus-portal-data
+docker exec campus-portal cat /app/data/submissions.json
+```
+
+## Application Health Verification
+
+```bash
+docker ps
+docker inspect --format '{{.State.Health.Status}}' campus-portal
+```
+
+## Docker Hub Integration
+
+Successfully tested and healthy application images are
+published to Docker Hub using Git commit SHA tags.
+
+Docker Hub Repository:
+https://hub.docker.com/r/mahreen006/campus-assign-portal
+
+Docker Hub credentials are securely stored in Jenkins
+Credentials Manager.
+
+## Conclusion
+
+This project demonstrates automated building, testing,
+conditional deployment, persistent storage, container
+health monitoring and automated Docker image publishing.
