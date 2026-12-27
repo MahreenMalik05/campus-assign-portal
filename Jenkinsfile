@@ -150,6 +150,37 @@ pipeline {
                 }
             }
         }
+        stage('Publish to Docker Hub') {
+            steps {
+                withCredentials([usernamePassword(
+                    credentialsId: 'dockerhub-credentials',
+                    usernameVariable: 'DOCKERHUB_USER',
+                    passwordVariable: 'DOCKERHUB_TOKEN'
+                )]) {
+                    sh '''
+                        set +x
+
+                        export DOCKER_CONFIG=$(mktemp -d)
+                        trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+
+                        COMMIT_SHA=$(git rev-parse HEAD)
+                        HUB_IMAGE="mahreen006/campus-assign-portal:$COMMIT_SHA"
+
+                        echo "$DOCKERHUB_TOKEN" | docker login \
+                            --username "$DOCKERHUB_USER" \
+                            --password-stdin
+
+                        docker tag "$PORTAL_IMAGE" "$HUB_IMAGE"
+                        docker push "$HUB_IMAGE"
+
+                        echo "Published image: $HUB_IMAGE"
+
+                        docker logout
+                    '''
+                }
+            }
+        }
+
     }
 
     post {
@@ -177,3 +208,4 @@ pipeline {
         }
     }
 }
+
